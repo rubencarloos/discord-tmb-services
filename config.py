@@ -22,6 +22,10 @@ CATEGORIA_SOLICITUDES_ID = 1577259740000419920
 # Categoría donde se crea el pedido aceptado: «pedido-0001»
 CATEGORIA_PEDIDOS_ID = 1577068179291771100
 
+# Categoría del REGISTRO: al cerrar un pedido, su canal se mueve aquí tal cual, sin los clientes.
+# 0 = en vez de archivarlo, el canal se borra.
+CATEGORIA_REGISTRO_ID = 1577257129339785216
+
 # Rol que atiende los pedidos (puede aceptar, rechazar, cambiar estados…).
 # 0 = solo quienes tengan el permiso «Gestionar servidor» (administradores).
 ROL_STAFF_ID = 0

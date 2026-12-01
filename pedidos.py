@@ -343,7 +343,9 @@ class TicketView(discord.ui.View):
         if not self.cog.puede_cerrar(interaction.user, p):
             return await interaction.response.send_message("Solo el cliente o el staff pueden cerrar este pedido.", ephemeral=True)
         await interaction.response.send_message(
-            f"¿Seguro que quieres cerrar el pedido {num(p)}? Se guardará una copia y el canal se borrará.",
+            f"¿Seguro que quieres cerrar el pedido {num(p)}? "
+            + ("El canal pasará al registro y el cliente dejará de verlo." if config.CATEGORIA_REGISTRO_ID
+               else "Se guardará una copia y el canal se borrará."),
             view=ConfirmarCierre(self.cog), ephemeral=True,
         )
 
@@ -441,8 +443,9 @@ class Pedidos(commands.Cog):
             ("CATEGORIA_FORMULARIO_ID", config.CATEGORIA_FORMULARIO_ID),
             ("CATEGORIA_SOLICITUDES_ID", config.CATEGORIA_SOLICITUDES_ID),
             ("CATEGORIA_PEDIDOS_ID", config.CATEGORIA_PEDIDOS_ID),
+            ("CATEGORIA_REGISTRO_ID", config.CATEGORIA_REGISTRO_ID),
         ]:
-            if not isinstance(self.bot.get_channel(cid), discord.CategoryChannel):
+            if cid and not isinstance(self.bot.get_channel(cid), discord.CategoryChannel):
                 log.warning("⚠️  %s (%s) no es una categoría que el bot pueda ver. Revisa config.py y los permisos.",
                             nombre, cid)
         try:
@@ -956,7 +959,10 @@ class Pedidos(commands.Cog):
         texto = f"🔒 Pedido cerrado por {cerrado_por.mention}."
         if motivo:
             texto += f"\n**Motivo:** {motivo}"
-        texto += f"\nEl canal se borrará en {config.SEGUNDOS_ANTES_DE_BORRAR} segundos."
+        if config.CATEGORIA_REGISTRO_ID:
+            texto += "\n🗄️ El canal pasa al registro de pedidos: el cliente ya no podrá verlo."
+        else:
+            texto += f"\nEl canal se borrará en {config.SEGUNDOS_ANTES_DE_BORRAR} segundos."
         await canal.send(texto, allowed_mentions=discord.AllowedMentions.none())
 
         datos = await self.transcripcion(canal, p)
@@ -973,7 +979,52 @@ class Pedidos(commands.Cog):
             content=f"Tu pedido {num(p)} en **{canal.guild.name}** se ha cerrado. Aquí tienes una copia de la conversación.",
             embed=resumen, file=discord.File(io.BytesIO(datos), filename=archivo),
         )
-        await self.borrar_canal_luego(canal, f"Pedido {num(p)} cerrado por {cerrado_por}")
+        if not (config.CATEGORIA_REGISTRO_ID and await self.archivar(canal, p, cerrado_por)):
+            await self.borrar_canal_luego(canal, f"Pedido {num(p)} cerrado por {cerrado_por}")
+
+    async def archivar(self, canal, p, cerrado_por) -> bool:
+        """Mueve el canal al registro tal cual: fuera clientes e invitados, el staff solo puede leer."""
+        guild = canal.guild
+        registro = guild.get_channel(config.CATEGORIA_REGISTRO_ID)
+        if not isinstance(registro, discord.CategoryChannel):
+            log.warning("⚠️  CATEGORIA_REGISTRO_ID (%s) no es una categoría: borro el canal en vez de archivarlo.",
+                        config.CATEGORIA_REGISTRO_ID)
+            return False
+
+        permisos = {}
+        for objetivo, ow in canal.overwrites.items():
+            if objetivo.id == guild.me.id:
+                permisos[objetivo] = ow
+            elif isinstance(objetivo, discord.Role) or getattr(objetivo, "type", None) is discord.Role:
+                if objetivo.id != guild.default_role.id:
+                    ow.update(send_messages=False, add_reactions=False)  # el staff puede leerlo, no escribir
+                permisos[objetivo] = ow
+            # Cualquier usuario (el cliente y los añadidos con /agregar) se queda fuera
+        try:
+            await canal.edit(
+                category=registro, sync_permissions=False, overwrites=permisos,
+                topic=f"🗄️ Registro · Pedido {num(p)} · cliente {p['user_id']} · cerrado {ahora()[:10]}",
+                reason=f"Pedido {num(p)} cerrado por {cerrado_por}: archivado en el registro",
+            )
+        except discord.HTTPException as e:
+            # Lo más habitual: la categoría ya tiene 50 canales (el máximo de Discord)
+            log.warning("No pude mover el pedido %s al registro (%s). Lo dejo donde está, sin el cliente.", num(p), e)
+            try:
+                await canal.edit(overwrites=permisos, reason=f"Pedido {num(p)} cerrado")
+            except discord.HTTPException:
+                return False
+            await canal.send("⚠️ No he podido moverlo al registro (¿la categoría tiene ya 50 canales?). "
+                             "El cliente ya no lo ve; muévelo a mano cuando puedas.")
+            return True
+
+        # Quitar los controles del mensaje del pedido para que nadie lo toque más
+        if p.get("message_id"):
+            try:
+                mensaje = await canal.fetch_message(p["message_id"])
+                await mensaje.edit(embed=embed_pedido(self.db.obtener(p["id"])), view=None)
+            except discord.HTTPException:
+                pass
+        return True
 
     @commands.Cog.listener()
     async def on_guild_channel_delete(self, canal):

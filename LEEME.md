@@ -13,7 +13,7 @@
 5. El staff decide:
    - **`/aceptarpedido [precio]`** → se crea **`pedido-0001`** con el resumen, el precio acordado y la conversación de la negociación. El canal de negociación se borra.
    - **`/rechazarpedido`** → se abre una ventana para escribir el motivo, al cliente le llega por MD *«Su pedido ha sido rechazado por: …»* y el canal se borra.
-6. En **`pedido-0001`**: menú para cambiar el **estado**, botón **Reclamar** y botón **Cerrar** (guarda una transcripción y avisa al cliente).
+6. En **`pedido-0001`**: menú para cambiar el **estado**, botón **Reclamar** y botón **Cerrar**. Al cerrar, el canal **no se borra**: se mueve tal cual a la categoría del **registro** (`CATEGORIA_REGISTRO_ID`), el cliente deja de verlo y el staff solo puede leerlo. El cliente recibe una copia de la conversación por MD.
 
 La numeración es por año: `0001/26`, `0002/26`… y en 2027 vuelve a `0001/27`.
 
@@ -34,7 +34,7 @@ Después de cambiar algo: `git add .` → `git commit -m "..."` → `git push` y
 |---|---|---|---|
 | `/aceptarpedido [precio]` | Staff | Orden de pedido | Acepta y crea el canal `pedido-XXXX` |
 | `/rechazarpedido` | Staff | Orden de pedido | Pide el motivo, avisa al cliente y borra el canal |
-| `/cerrar [motivo]` | Cliente / staff | Orden o pedido | Cierra y guarda una transcripción |
+| `/cerrar [motivo]` | Cliente / staff | Orden o pedido | Cierra el pedido y pasa el canal al registro |
 | `/agregar @usuario` | Staff | Orden o pedido | Da acceso a otra persona |
 | `/quitar @usuario` | Staff | Orden o pedido | Le quita el acceso |
 | `/pedidos [fase]` | Staff | Cualquiera | Lista de pedidos abiertos |
