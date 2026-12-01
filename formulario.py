@@ -12,9 +12,9 @@ Cada pregunta tiene:
   - id:        identificador corto y único dentro del servicio (sin espacios)
   - pregunta:  el texto que ve el cliente
   - etiqueta:  (opcional) versión corta para el resumen
-  - tipo:      "opcion"   -> elige UNA opción de un menú
+  - tipo:      "texto"    -> escribe una respuesta (lo que se usa ahora)
+               "opcion"   -> elige UNA opción de un menú
                "multiple" -> elige UNA O VARIAS opciones
-               "texto"    -> escribe una respuesta
   - opciones:  (solo opcion/multiple) lista de {"texto": ..., "precio": ...}  (máx. 25)
                El precio se SUMA al coste aproximado. Pon 0 si no cambia el precio.
   - opcional:  (solo texto) True si se puede saltar
@@ -32,35 +32,21 @@ SERVICIOS = {
         "precio_base": 20,
         "preguntas": [
             {
-                "id": "tipo",
-                "pregunta": "¿Qué tipo de mapa necesitas?",
-                "etiqueta": "Tipo de mapa",
-                "tipo": "opcion",
-                "opciones": [
-                    {"texto": "Spawn / Lobby", "precio": 30},
-                    {"texto": "Mundo survival", "precio": 50},
-                    {"texto": "Minijuego / Arena", "precio": 40},
-                    {"texto": "Otro", "precio": 0},
-                ],
-            },
-            {
-                "id": "tamano",
-                "pregunta": "¿De qué tamaño lo quieres?",
-                "etiqueta": "Tamaño",
-                "tipo": "opcion",
-                "opciones": [
-                    {"texto": "Pequeño (hasta 150x150)", "precio": 0},
-                    {"texto": "Mediano (hasta 500x500)", "precio": 25},
-                    {"texto": "Grande (más de 500x500)", "precio": 60},
-                ],
-            },
-            {
-                "id": "estilo",
-                "pregunta": "Describe el estilo o la temática del mapa",
-                "etiqueta": "Estilo",
+                "id": "detalles",
+                "pregunta": "Explícanos qué mapa quieres de forma detallada",
+                "etiqueta": "Descripción",
                 "tipo": "texto",
                 "largo": True,
-                "placeholder": "Medieval, futurista, japonés, referencias…",
+                "placeholder": "Tipo de mapa, tamaño aproximado, temática, estilo, para qué se va a usar…",
+            },
+            {
+                "id": "referencias",
+                "pregunta": "¿Tienes referencias o ejemplos?",
+                "etiqueta": "Referencias",
+                "tipo": "texto",
+                "opcional": True,
+                "largo": True,
+                "placeholder": "Enlaces, imágenes o mapas parecidos a lo que buscas",
             },
         ],
     },
@@ -71,36 +57,19 @@ SERVICIOS = {
         "precio_base": 15,
         "preguntas": [
             {
-                "id": "tipo",
-                "pregunta": "¿Qué necesitas?",
-                "etiqueta": "Tipo de trabajo",
-                "tipo": "opcion",
-                "opciones": [
-                    {"texto": "Plugin nuevo desde cero", "precio": 40},
-                    {"texto": "Modificar un plugin existente", "precio": 20},
-                    {"texto": "Configurar plugins", "precio": 10},
-                ],
+                "id": "detalles",
+                "pregunta": "Explícanos qué plugin necesitas de forma detallada",
+                "etiqueta": "Descripción",
+                "tipo": "texto",
+                "largo": True,
+                "placeholder": "Qué debe hacer, comandos, permisos, menús, integraciones…",
             },
             {
                 "id": "version",
-                "pregunta": "¿Para qué versión de Minecraft?",
+                "pregunta": "¿Para qué versión y tipo de servidor?",
                 "etiqueta": "Versión",
-                "tipo": "opcion",
-                "opciones": [
-                    {"texto": "1.8", "precio": 0},
-                    {"texto": "1.12", "precio": 0},
-                    {"texto": "1.16", "precio": 0},
-                    {"texto": "1.20", "precio": 0},
-                    {"texto": "1.21 o superior", "precio": 0},
-                ],
-            },
-            {
-                "id": "funciones",
-                "pregunta": "Explica qué debe hacer el plugin",
-                "etiqueta": "Funciones",
                 "tipo": "texto",
-                "largo": True,
-                "placeholder": "Comandos, permisos, menús, integraciones…",
+                "placeholder": "Ej: Paper 1.21, Spigot 1.8…",
             },
         ],
     },
@@ -111,35 +80,21 @@ SERVICIOS = {
         "precio_base": 15,
         "preguntas": [
             {
-                "id": "contenido",
-                "pregunta": "¿Qué quieres que incluya el pack?",
-                "etiqueta": "Contenido",
-                "tipo": "multiple",
-                "opciones": [
-                    {"texto": "Bloques", "precio": 30},
-                    {"texto": "Items y armas", "precio": 25},
-                    {"texto": "Interfaz / menús", "precio": 20},
-                    {"texto": "Modelos 3D", "precio": 35},
-                ],
-            },
-            {
-                "id": "resolucion",
-                "pregunta": "¿Qué resolución?",
-                "etiqueta": "Resolución",
-                "tipo": "opcion",
-                "opciones": [
-                    {"texto": "16x", "precio": 0},
-                    {"texto": "32x", "precio": 10},
-                    {"texto": "64x o más", "precio": 25},
-                ],
-            },
-            {
-                "id": "estilo",
-                "pregunta": "Describe el estilo que buscas",
-                "etiqueta": "Estilo",
+                "id": "detalles",
+                "pregunta": "Explícanos qué texture pack quieres de forma detallada",
+                "etiqueta": "Descripción",
                 "tipo": "texto",
                 "largo": True,
-                "placeholder": "Realista, cartoon, pixel art, referencias…",
+                "placeholder": "Qué debe incluir (bloques, items, interfaz…), resolución, estilo…",
+            },
+            {
+                "id": "referencias",
+                "pregunta": "¿Tienes referencias o ejemplos?",
+                "etiqueta": "Referencias",
+                "tipo": "texto",
+                "opcional": True,
+                "largo": True,
+                "placeholder": "Enlaces, imágenes o packs parecidos a lo que buscas",
             },
         ],
     },
@@ -150,7 +105,7 @@ GENERALES = [
     {
         "id": "fecha",
         "pregunta": "¿Para cuándo lo necesitas?",
-        "etiqueta": "Para cuándo",
+        "etiqueta": "Plazo",
         "tipo": "texto",
         "opcional": True,
         "placeholder": "Ej: en 2 semanas, antes del 15 de enero…",

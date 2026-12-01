@@ -11,7 +11,7 @@
    - **✅ Solicitar pedido**.
 4. Se crea **`orden-de-pedido-0001-26`** (cliente + staff) para negociar el precio y los detalles. El canal del formulario se borra.
 5. El staff decide:
-   - **`/aceptarpedido [precio]`** → se crea **`pedido-0001`** con el resumen, el precio acordado y la conversación de la negociación. El canal de negociación se borra.
+   - **`/aceptarpedido [precio]`** → se crea **`pedido-0001`** con el resumen y el precio acordado. El canal de negociación se borra; su conversación se guarda y solo la ve el staff (se adjunta al pasar el pedido al registro).
    - **`/rechazarpedido`** → se abre una ventana para escribir el motivo, al cliente le llega por MD *«Su pedido ha sido rechazado por: …»* y el canal se borra.
 6. En **`pedido-0001`**: menú para cambiar el **estado**, botón **Reclamar** y botón **Cerrar**. Al cerrar, el canal **no se borra**: se mueve tal cual a la categoría del **registro** (`CATEGORIA_REGISTRO_ID`), el cliente deja de verlo y el staff solo puede leerlo. El cliente recibe una copia de la conversación por MD.
 

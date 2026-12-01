@@ -13,7 +13,7 @@ _JSON_LISTA = {"servicios", "seleccion"}
 _JSON_DICT = {"respuestas"}
 _EDITABLES_BORRADOR = {"servicios", "seleccion", "respuestas", "editando"}
 _EDITABLES_PEDIDO = {"pedido_channel_id", "message_id", "fase", "estado", "atendido_por",
-                     "precio_final", "motivo_rechazo", "cerrado"}
+                     "precio_final", "motivo_rechazo", "cerrado", "negociacion"}
 
 
 def _dict(row):
@@ -72,11 +72,16 @@ class Database:
                 atendido_por         INTEGER,
                 motivo_rechazo       TEXT,
                 creado               TEXT NOT NULL,
-                cerrado              TEXT
+                cerrado              TEXT,
+                negociacion          TEXT                -- conversación de la negociación (solo staff)
             );
             CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(user_id);
             """
         )
+        # Bases de datos creadas con una versión anterior del bot
+        columnas = {c[1] for c in self.conn.execute("PRAGMA table_info(pedidos)")}
+        if "negociacion" not in columnas:
+            self.conn.execute("ALTER TABLE pedidos ADD COLUMN negociacion TEXT")
         self.conn.commit()
 
     # ---------- Ajustes ----------

@@ -75,44 +75,59 @@ def nombres_servicios(servicios) -> str:
     return ", ".join(F.SERVICIOS[s]["nombre"] for s in F.ordenar_servicios(servicios)) or "—"
 
 
-def anadir_resumen(e: discord.Embed, servicios, respuestas, precio_final=None):
-    """Añade al embed un campo por servicio con sus respuestas, los datos generales y el coste."""
-    for s in F.ordenar_servicios(servicios):
-        datos = F.SERVICIOS[s]
-        lineas = []
-        if datos.get("precio_base"):
-            lineas.append(f"Precio base: {F.fmt(datos['precio_base'])}")
-        for q in datos["preguntas"]:
-            r = respuestas.get(f"{s}.{q['id']}")
-            extra = F.precio(q, r)
-            lineas.append(f"**{F.etiqueta(q)}:** {F.texto_respuesta(q, r)}" + (f" (+{F.fmt(extra)})" if extra else ""))
-        e.add_field(
-            name=f"{datos.get('emoji', '•')} {datos['nombre']} — {F.fmt(F.subtotal(s, respuestas))}",
-            value=recortar("\n".join(lineas) or "—"),
-            inline=False,
-        )
-    otros = [
-        f"**{F.etiqueta(q)}:** {F.texto_respuesta(q, respuestas[c])}"
-        for q in F.GENERALES
-        if respuestas.get(c := f"{F.GENERAL}.{q['id']}")
-    ]
-    if otros:
-        e.add_field(name="📝 Otros datos", value=recortar("\n".join(otros)), inline=False)
-    e.add_field(
-        name="💰 Coste aproximado",
-        value=f"**{F.fmt(F.total(servicios, respuestas))}**\n*Precio orientativo: el precio final se acuerda con el equipo.*",
-        inline=False,
-    )
+def respuestas_visibles(servicios, respuestas) -> list[tuple[str, str]]:
+    """(título, texto) de cada respuesta que el cliente ha escrito, en orden. Se omiten las que saltó."""
+    filas = []
+    for clave in F.lista_preguntas(servicios):
+        r = respuestas.get(clave)
+        if r in (None, "", []):
+            continue
+        q = F.pregunta(clave)
+        emoji, nombre = F.nombre_seccion(F.seccion_de(clave))
+        titulo = f"{emoji} {F.etiqueta(q)}" if F.seccion_de(clave) == F.GENERAL else f"{emoji} {nombre} · {F.etiqueta(q)}"
+        filas.append((titulo, F.texto_respuesta(q, r)))
+    return filas
+
+
+def anadir_resumen(e: discord.Embed, servicios, respuestas, precio_final=None) -> bool:
+    """Añade al embed lo que ha escrito el cliente y el coste. Devuelve True si tuvo que recortar algún texto."""
+    filas = respuestas_visibles(servicios, respuestas)
+    # Un embed admite 6000 caracteres en total: repartimos el espacio entre las respuestas
+    limite = min(1024, 4200 // max(len(filas), 1))
+    recortado = False
+    for titulo, texto in filas:
+        recortado |= len(texto) > limite
+        e.add_field(name=recortar(titulo, 256), value=recortar(texto, limite), inline=False)
+    e.add_field(name="💰 Coste aproximado", value=f"**{F.fmt(F.total(servicios, respuestas))}**", inline=True)
     if precio_final:
-        e.add_field(name="🤝 Precio acordado", value=f"**{recortar(precio_final, 200)}**", inline=False)
+        e.add_field(name="🤝 Precio acordado", value=f"**{recortar(precio_final, 200)}**", inline=True)
+    return recortado
+
+
+def texto_detalles(p) -> bytes:
+    """Todo lo que escribió el cliente, sin recortar (se adjunta si no cabe en el mensaje)."""
+    lineas = [f"Orden de pedido {num(p)}", f"Servicios: {nombres_servicios(p['servicios'])}", ""]
+    for titulo, texto in respuestas_visibles(p["servicios"], p["respuestas"]):
+        lineas += [titulo, texto, ""]
+    lineas.append(f"Coste aproximado: {F.fmt(p['coste'])}")
+    return "\n".join(lineas).encode("utf-8")
 
 
 def embed_pedido(p) -> discord.Embed:
-    titulo = f"📦 Pedido {num(p)}" if p["fase"] == "aceptado" else f"📋 Orden de pedido {num(p)}"
-    e = discord.Embed(title=titulo, color=color_pedido(p), timestamp=datetime.fromisoformat(p["creado"]))
-    e.add_field(name="Cliente", value=f"<@{p['user_id']}>")
-    e.add_field(name="Estado", value=texto_estado(p))
     if p["fase"] == "aceptado":
+        titulo = f"📦 Pedido {num(p)}"
+        texto = ("Este pedido está cerrado." if p["cerrado"] else
+                 "Tu pedido está en marcha. Te mantendremos informado del progreso en este canal.")
+    else:
+        titulo = f"📋 Orden de pedido {num(p)}"
+        texto = ("Hemos recibido tu solicitud y un miembro del equipo la revisará lo antes posible.\n"
+                 "Puedes usar este canal para añadir cualquier detalle, referencia o archivo.")
+    e = discord.Embed(title=titulo, description=texto, color=color_pedido(p),
+                      timestamp=datetime.fromisoformat(p["creado"]))
+    e.add_field(name="Cliente", value=f"<@{p['user_id']}>")
+    e.add_field(name="Servicios", value=nombres_servicios(p["servicios"]))
+    if p["fase"] == "aceptado":
+        e.add_field(name="Estado", value=texto_estado(p))
         e.add_field(name="Atendido por", value=f"<@{p['atendido_por']}>" if p["atendido_por"] else "Sin asignar")
     anadir_resumen(e, p["servicios"], p["respuestas"], p["precio_final"])
     e.set_footer(text="Solicitado")
@@ -754,13 +769,14 @@ class Pedidos(commands.Cog):
         self.db.borrar_borrador(user.id)
         p = self.db.obtener(pid)
 
+        e = embed_pedido(p)
+        recortado = anadir_resumen(discord.Embed(), p["servicios"], p["respuestas"])
         mensaje = await canal.send(
-            content=(
-                f"{user.mention}{' ' + staff.mention if staff else ''}\n"
-                "**¡Nueva orden de pedido!** Usad este canal para hablar de los detalles y acordar el precio.\n"
-                "*El equipo aceptará el pedido con `/aceptarpedido` o lo rechazará con `/rechazarpedido`.*"
-            ),
-            embed=embed_pedido(p),
+            content=f"Hola {user.mention}, gracias por confiar en **{guild.name}**."
+                    + (f"\n{staff.mention}" if staff else ""),
+            embed=e,
+            # Si algún texto no cabía en el mensaje, se adjunta completo
+            file=discord.File(io.BytesIO(texto_detalles(p)), filename=f"detalles-{numero:04d}.txt") if recortado else discord.utils.MISSING,
             allowed_mentions=discord.AllowedMentions(users=True, roles=True),
         )
         try:
@@ -811,13 +827,16 @@ class Pedidos(commands.Cog):
         except discord.Forbidden:
             return await interaction.followup.send("❌ No tengo permisos para crear el canal del pedido.")
 
-        self.db.actualizar(p["id"], fase="aceptado", estado=config.ESTADO_INICIAL, pedido_channel_id=canal.id,
-                           atendido_por=interaction.user.id, precio_final=(precio or "").strip() or None)
+        # La conversación de la negociación NO se enseña al cliente: se guarda y se adjunta
+        # cuando el pedido pasa al registro (y en el canal de logs, si hay).
         transcripcion = await self.transcripcion(interaction.channel, p)
+        self.db.actualizar(p["id"], fase="aceptado", estado=config.ESTADO_INICIAL, pedido_channel_id=canal.id,
+                           atendido_por=interaction.user.id, precio_final=(precio or "").strip() or None,
+                           negociacion=transcripcion.decode("utf-8"))
         p = self.db.obtener(p["id"])
 
         mensaje = await canal.send(
-            content=f"<@{p['user_id']}> 🎉 **¡Tu pedido ha sido aceptado!** Aquí seguiremos su desarrollo.",
+            content=f"Hola <@{p['user_id']}>, tu pedido **{num(p)}** ha sido aceptado.",
             embed=embed_pedido(p), view=self.ticket_view,
             allowed_mentions=discord.AllowedMentions(users=True),
         )
@@ -826,8 +845,6 @@ class Pedidos(commands.Cog):
             await mensaje.pin()
         except discord.HTTPException:
             pass
-        await canal.send("📎 Conversación de la negociación:",
-                         file=discord.File(io.BytesIO(transcripcion), filename=f"negociacion-{p['numero']:04d}.txt"))
 
         await interaction.followup.send(
             f"✅ Pedido **{num(p)}** aceptado por {interaction.user.mention} → {canal.mention}\n"
@@ -942,10 +959,15 @@ class Pedidos(commands.Cog):
             "",
         ]
         async for m in canal.history(limit=None, oldest_first=True):
+            if m.type not in (discord.MessageType.default, discord.MessageType.reply,
+                              discord.MessageType.chat_input_command):
+                continue  # «ha fijado un mensaje», etc.
             contenido = m.content
-            if not contenido and m.embeds:
+            if m.embeds:
                 emb = m.embeds[0]
-                contenido = f"[embed] {emb.title or ''} {emb.description or ''}".strip()
+                contenido = f"{contenido} [{emb.title or 'embed'}]".strip()
+            if not contenido and not m.attachments:
+                continue  # p. ej. el «pensando…» de un comando
             lineas.append(f"[{m.created_at:%Y-%m-%d %H:%M}] {m.author.display_name}: {contenido}")
             for adjunto in m.attachments:
                 lineas.append(f"    📎 {adjunto.filename}: {adjunto.url}")
@@ -982,6 +1004,16 @@ class Pedidos(commands.Cog):
         if not (config.CATEGORIA_REGISTRO_ID and await self.archivar(canal, p, cerrado_por)):
             await self.borrar_canal_luego(canal, f"Pedido {num(p)} cerrado por {cerrado_por}")
 
+    async def adjuntar_negociacion(self, canal, p):
+        """Ya sin el cliente en el canal, deja la conversación de la negociación para el staff."""
+        if not p.get("negociacion"):
+            return
+        try:
+            await canal.send("📎 Conversación de la negociación (solo staff):", file=discord.File(
+                io.BytesIO(p["negociacion"].encode("utf-8")), filename=f"negociacion-{p['numero']:04d}.txt"))
+        except discord.HTTPException:
+            log.warning("No pude adjuntar la negociación del pedido %s", num(p))
+
     async def archivar(self, canal, p, cerrado_por) -> bool:
         """Mueve el canal al registro tal cual: fuera clientes e invitados, el staff solo puede leer."""
         guild = canal.guild
@@ -1015,8 +1047,10 @@ class Pedidos(commands.Cog):
                 return False
             await canal.send("⚠️ No he podido moverlo al registro (¿la categoría tiene ya 50 canales?). "
                              "El cliente ya no lo ve; muévelo a mano cuando puedas.")
+            await self.adjuntar_negociacion(canal, p)
             return True
 
+        await self.adjuntar_negociacion(canal, p)
         # Quitar los controles del mensaje del pedido para que nadie lo toque más
         if p.get("message_id"):
             try:
