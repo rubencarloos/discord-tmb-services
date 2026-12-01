@@ -1,32 +1,47 @@
 # 📦 Bot de pedidos con tickets para Discord
 
-Un usuario pulsa **«Hacer pedido»**, rellena un formulario y el bot le abre un **canal privado** (`pedido-0001`) solo para él y el staff. Ahí el staff puede reclamar el pedido, cambiar su estado y cerrarlo. Al cerrar, se guarda una transcripción y el canal se borra.
+## Cómo funciona
 
-## Qué hace
+1. En el canal del panel hay un botón **🛒 Iniciar pedido**.
+2. Al pulsarlo se crea un canal privado **`orden-de-pedido-usuario`** (solo lo ve el cliente) con un formulario:
+   - **¿Qué servicio deseas contratar?** → elige uno o varios: **Mapas**, **Plugins**, **TexturePacks**.
+   - Preguntas de cada servicio (menús o respuestas escritas). Hay botón **Atrás**.
+3. Al terminar ve **«Tu pedido contiene…»** con el **coste aproximado** y puede:
+   - **✏️ Modificar** cualquier respuesta o los servicios elegidos.
+   - **✅ Solicitar pedido**.
+4. Se crea **`orden-de-pedido-0001-26`** (cliente + staff) para negociar el precio y los detalles. El canal del formulario se borra.
+5. El staff decide:
+   - **`/aceptarpedido [precio]`** → se crea **`pedido-0001`** con el resumen, el precio acordado y la conversación de la negociación. El canal de negociación se borra.
+   - **`/rechazarpedido`** → se abre una ventana para escribir el motivo, al cliente le llega por MD *«Su pedido ha sido rechazado por: …»* y el canal se borra.
+6. En **`pedido-0001`**: menú para cambiar el **estado**, botón **Reclamar** y botón **Cerrar** (guarda una transcripción y avisa al cliente).
 
-- **Panel con botón** para hacer pedidos (sigue funcionando aunque reinicies el bot).
-- **Formulario**: qué quiere, cantidad, detalles, presupuesto y para cuándo.
-- **Canal privado por pedido**, numerado (`pedido-0001`, `pedido-0002`…).
-- **Estados**: 🟡 Pendiente → 🟠 Aceptado → 🔵 En proceso → 🟢 Completado / 🔴 Cancelado (editables en `config.py`).
-- **Reclamar**: un miembro del staff se asigna el pedido.
-- **Cerrar** con confirmación → transcripción `.txt` al canal de logs y al cliente por MD.
-- **Avisos por MD** al cliente cuando cambia el estado de su pedido.
-- **Límite** de pedidos abiertos por usuario (2 por defecto).
-- Todo se guarda en `pedidos.db` (SQLite), no hace falta instalar nada más.
+La numeración es por año: `0001/26`, `0002/26`… y en 2027 vuelve a `0001/27`.
+
+> Los nombres de canal de Discord no admiten `/` ni mayúsculas, por eso «Orden de pedido-0001/26» se ve como `orden-de-pedido-0001-26`. Dentro de los mensajes sí aparece `0001/26`.
+
+## Qué archivo tocar
+
+| Quiero cambiar… | Archivo |
+|---|---|
+| Servicios, preguntas, opciones y **precios** | `formulario.py` |
+| IDs de canales/categorías, rol de staff, canal de logs, textos del panel, estados | `config.py` |
+
+Después de cambiar algo: `git add .` → `git commit -m "..."` → `git push` y Railway lo actualiza solo.
 
 ## Comandos
 
-| Comando | Quién | Qué hace |
-|---|---|---|
-| `/setup` | Admin | Configura canal del panel, categoría, rol de staff y canal de logs, y publica el panel |
-| `/panel [canal]` | Admin | Vuelve a publicar el panel |
-| `/pedidos [estado]` | Staff | Lista los pedidos abiertos (filtrables) |
-| `/mispedidos` | Todos | Tus pedidos y su estado |
-| `/cerrar [motivo]` | Cliente / staff | Cierra el pedido del canal actual |
-| `/agregar @usuario` | Staff | Da acceso al pedido a otra persona |
-| `/quitar @usuario` | Staff | Le quita el acceso |
+| Comando | Quién | Dónde | Qué hace |
+|---|---|---|---|
+| `/aceptarpedido [precio]` | Staff | Orden de pedido | Acepta y crea el canal `pedido-XXXX` |
+| `/rechazarpedido` | Staff | Orden de pedido | Pide el motivo, avisa al cliente y borra el canal |
+| `/cerrar [motivo]` | Cliente / staff | Orden o pedido | Cierra y guarda una transcripción |
+| `/agregar @usuario` | Staff | Orden o pedido | Da acceso a otra persona |
+| `/quitar @usuario` | Staff | Orden o pedido | Le quita el acceso |
+| `/pedidos [fase]` | Staff | Cualquiera | Lista de pedidos abiertos |
+| `/mispedidos` | Todos | Cualquiera | Tus pedidos y su estado |
+| `/panel` | Admin | Cualquiera | Vuelve a publicar el panel |
 
-Dentro de cada pedido también hay un **menú para cambiar el estado** y botones **Reclamar** y **Cerrar pedido**.
+«Staff» = el rol `ROL_STAFF_ID` de `config.py`, o quien tenga el permiso *Gestionar servidor*.
 
 ## Instalación (10 minutos)
 
@@ -43,15 +58,13 @@ Dentro de cada pedido también hay un **menú para cambiar el estado** y botones
 3. Guarda y vuelve a ejecutar `iniciar.bat`. Verás «Conectado como …».
 
 ### 3. Configurarlo en tu servidor
-1. Crea una **categoría** (p. ej. «📦 Pedidos»), un **rol** para el staff y un canal privado de **logs**.
-2. Asegúrate de que el rol del bot está **por encima** del rol de staff en la lista de roles.
-3. Escribe `/setup` y elige el canal del panel, la categoría, el rol y el canal de logs.
-
-¡Listo! El panel aparecerá en el canal que elegiste.
+1. Pon los IDs de tus canales y categorías en `config.py` (ya están puestos los tuyos) y, si quieres, `ROL_STAFF_ID` y `CANAL_LOGS_ID`.
+2. Asegúrate de que el rol del bot está **por encima** del rol de staff y de que puede ver las tres categorías y el canal del panel.
+3. Arranca el bot: el panel con el botón **Iniciar pedido** se publica solo en `CANAL_PANEL_ID`.
 
 ## Personalizar
 
-Abre `config.py` para cambiar textos del panel, color, estados, límite de pedidos abiertos, si se avisa por MD, etc. Reinicia el bot después de guardar.
+Preguntas y precios en `formulario.py` (está explicado dentro). Textos, IDs, estados y límites en `config.py`. Reinicia el bot (o haz `git push`) después de guardar.
 
 > El bot solo funciona mientras `iniciar.bat` esté abierto. Para tenerlo encendido 24/7 necesitas un servidor o un hosting (VPS, Raspberry Pi, etc.).
 

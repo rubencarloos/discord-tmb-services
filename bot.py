@@ -10,7 +10,8 @@ from discord.ext import commands
 from dotenv import load_dotenv
 
 from db import Database
-from tickets import Tickets
+import formulario
+from pedidos import Pedidos
 
 CARPETA = Path(__file__).resolve().parent
 load_dotenv(CARPETA / ".env")
@@ -31,7 +32,7 @@ class PedidosBot(commands.Bot):
         self.db = Database(str(ruta_db))
 
     async def setup_hook(self):
-        await self.add_cog(Tickets(self))
+        await self.add_cog(Pedidos(self))
 
         guild_id = os.getenv("GUILD_ID", "").strip()
         if guild_id:
@@ -55,6 +56,10 @@ def main():
     token = os.getenv("DISCORD_TOKEN", "").strip()
     if not token or token == "pon_aqui_tu_token":
         sys.exit("Falta el token. Copia .env.example como .env y pon tu DISCORD_TOKEN.")
+    try:
+        formulario.validar()
+    except ValueError as e:
+        sys.exit(f"Error en formulario.py: {e}")
     try:
         PedidosBot().run(token, log_handler=None)
     except discord.LoginFailure:
