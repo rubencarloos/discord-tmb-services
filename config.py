@@ -9,7 +9,8 @@ Las preguntas del formulario y los precios están en formulario.py.
 # (En Discord: Ajustes > Avanzado > Modo desarrollador, y luego clic derecho > Copiar ID)
 # ---------------------------------------------------------------------------
 
-# Canal donde el bot publica el mensaje con el botón «Iniciar pedido»
+# Canal donde el bot publica el mensaje con el botón «Iniciar pedido».
+# También vale el ID de un mensaje: el bot publica el panel en el canal de ese mensaje.
 CANAL_PANEL_ID = 1577076859487780964
 
 # Categoría donde se crea el canal privado del formulario: «orden-de-pedido-usuario»

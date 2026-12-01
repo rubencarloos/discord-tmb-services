@@ -437,24 +437,80 @@ class Pedidos(commands.Cog):
         if self._listo:
             return
         self._listo = True
-        for nombre, cid, tipo in [
-            ("CANAL_PANEL_ID", config.CANAL_PANEL_ID, discord.TextChannel),
-            ("CATEGORIA_FORMULARIO_ID", config.CATEGORIA_FORMULARIO_ID, discord.CategoryChannel),
-            ("CATEGORIA_SOLICITUDES_ID", config.CATEGORIA_SOLICITUDES_ID, discord.CategoryChannel),
-            ("CATEGORIA_PEDIDOS_ID", config.CATEGORIA_PEDIDOS_ID, discord.CategoryChannel),
+        for nombre, cid in [
+            ("CATEGORIA_FORMULARIO_ID", config.CATEGORIA_FORMULARIO_ID),
+            ("CATEGORIA_SOLICITUDES_ID", config.CATEGORIA_SOLICITUDES_ID),
+            ("CATEGORIA_PEDIDOS_ID", config.CATEGORIA_PEDIDOS_ID),
         ]:
-            if not isinstance(self.bot.get_channel(cid), tipo):
-                log.warning("⚠️  %s (%s) no es un %s que el bot pueda ver. Revisa config.py y los permisos.",
-                            nombre, cid, "canal de texto" if tipo is discord.TextChannel else "categoría")
+            if not isinstance(self.bot.get_channel(cid), discord.CategoryChannel):
+                log.warning("⚠️  %s (%s) no es una categoría que el bot pueda ver. Revisa config.py y los permisos.",
+                            nombre, cid)
         try:
             await self.asegurar_panel()
         except discord.HTTPException:
             log.exception("No pude publicar el panel")
 
+    async def canal_panel(self):
+        """Dónde va el panel. CANAL_PANEL_ID puede ser el ID de un canal o el de un mensaje de ese canal."""
+        cid = config.CANAL_PANEL_ID
+        resuelto = self.db.ajuste("panel_canal_resuelto")  # "idconfig:idcanal", para no buscar en cada arranque
+        if resuelto and resuelto.startswith(f"{cid}:"):
+            canal = self.bot.get_channel(int(resuelto.partition(":")[2]))
+            if canal:
+                return canal
+
+        canal = self.bot.get_channel(cid)
+        if canal is None:
+            try:
+                canal = await self.bot.fetch_channel(cid)
+            except discord.Forbidden:
+                log.warning("⚠️  CANAL_PANEL_ID (%s): el canal existe pero el bot no tiene acceso. "
+                            "Dale «Ver canal», «Enviar mensajes» e «Insertar enlaces» en ese canal.", cid)
+                return None
+            except discord.HTTPException:
+                canal = None
+
+        if canal is not None:
+            if not isinstance(canal, (discord.TextChannel, discord.Thread, discord.VoiceChannel)):
+                log.warning("⚠️  CANAL_PANEL_ID (%s) es «%s», de tipo %s: ahí no se pueden enviar mensajes. "
+                            "Usa un canal de texto normal.", cid, canal.name, type(canal).__name__)
+                return None
+        else:
+            # No es un canal: ¿es el ID de un mensaje? Lo buscamos y usamos el canal donde está.
+            for guild in self.bot.guilds:
+                for ch in guild.text_channels:
+                    permisos = ch.permissions_for(guild.me)
+                    if not (permisos.view_channel and permisos.read_message_history):
+                        continue
+                    try:
+                        await ch.fetch_message(cid)
+                    except discord.HTTPException:
+                        continue
+                    log.info("CANAL_PANEL_ID (%s) es un mensaje de #%s: publico el panel en ese canal.", cid, ch.name)
+                    canal = ch
+                    break
+                if canal:
+                    break
+            if canal is None:
+                log.warning("⚠️  CANAL_PANEL_ID (%s) no es ningún canal ni mensaje que el bot pueda ver. "
+                            "Copia el ID del CANAL (clic derecho en su nombre → Copiar ID del canal) "
+                            "y comprueba que el bot puede verlo.", cid)
+                return None
+
+        permisos = canal.permissions_for(canal.guild.me)
+        faltan = [n for n, ok in [("Ver canal", permisos.view_channel), ("Enviar mensajes", permisos.send_messages),
+                                  ("Insertar enlaces", permisos.embed_links),
+                                  ("Leer el historial", permisos.read_message_history)] if not ok]
+        if faltan:
+            log.warning("⚠️  En #%s al bot le faltan permisos: %s.", canal.name, ", ".join(faltan))
+            return None
+        self.db.set_ajuste("panel_canal_resuelto", f"{cid}:{canal.id}")
+        return canal
+
     async def asegurar_panel(self, forzar: bool = False) -> Optional[discord.Message]:
         """Publica el panel en CANAL_PANEL_ID, o actualiza el que ya existe (sin duplicarlo)."""
-        canal = self.bot.get_channel(config.CANAL_PANEL_ID)
-        if not isinstance(canal, discord.TextChannel):
+        canal = await self.canal_panel()
+        if canal is None:
             return None
         msg = None
         guardado = self.db.ajuste("panel_message_id")
@@ -940,7 +996,8 @@ class Pedidos(commands.Cog):
             await interaction.followup.send(f"✅ Panel publicado en {msg.channel.mention}.", ephemeral=True)
         else:
             await interaction.followup.send(
-                f"⚠️ No encuentro el canal {config.CANAL_PANEL_ID}. Revisa CANAL_PANEL_ID en config.py.", ephemeral=True)
+                f"⚠️ No puedo publicar el panel con el ID {config.CANAL_PANEL_ID}: o no es un canal/mensaje que "
+                "vea, o me faltan permisos ahí. El motivo exacto está en los logs del bot.", ephemeral=True)
 
     @app_commands.command(name="pedidos", description="(Staff) Lista los pedidos abiertos")
     @app_commands.describe(fase="Filtrar por fase", incluir_cerrados="Mostrar también los cerrados y rechazados")
